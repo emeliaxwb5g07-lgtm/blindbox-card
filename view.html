@@ -60,9 +60,9 @@
     .header-tag { font-size: 10px; letter-spacing: 3px; color: var(--gold); margin-bottom: 6px; }
     .header-title { font-size: 20px; font-weight: 700; margin: 0; }
 
-    .progress-bar { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; }
-    .progress-dot { width: 24px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.25); transition: all 0.3s ease; }
-    .progress-dot.active { width: 36px; background: var(--gold); }
+    .progress-bar { display: flex; justify-content: center; align-items: center; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+    .progress-dot { width: 18px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.25); transition: all 0.3s ease; }
+    .progress-dot.active { width: 28px; background: var(--gold); }
     .progress-dot.done { background: var(--accent-color); }
     .progress-text { font-size: 11px; color: rgba(255,255,255,0.72); margin-left: 6px; }
 
@@ -136,7 +136,7 @@
     .ticket.revealed .save-voucher-btn { display: inline-block; }
     .ticket.revealed .scratch-hint { display: none; }
 
-    /* 纯净切换栏（无任何编辑按钮） */
+    /* 纯净切换栏 */
     .deck-controls { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 10px 20px 38px; flex-shrink: 0; }
     .nav-btn {
       background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.35);
@@ -173,7 +173,7 @@
       <div class="envelope-from" id="cover-from">From 你的专属送礼人</div>
       <button class="wax-seal-btn" onclick="openEnvelope()">拆开</button>
     </div>
-    <div class="cover-hint">内含 3 张专属盲盒票根 · 点击火漆印开启</div>
+    <div class="cover-hint" id="cover-hint">内含 3 张专属盲盒票根 · 点击火漆印开启</div>
   </div>
 
   <!-- 主舞台 -->
@@ -233,7 +233,20 @@
       return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
     }
 
-    function loadFromURL() {
+    async function loadFromURL() {
+      const params = new URLSearchParams(window.location.search);
+      const id = params.get("id");
+      if (id) {
+        try {
+          const res = await fetch(`/api/get?id=${encodeURIComponent(id)}`);
+          const result = await res.json();
+          if (result.ok && result.data && result.data.cards && result.data.cards.length) {
+            boxData = result.data;
+            return;
+          }
+        } catch (e) {}
+      }
+
       const hash = window.location.hash;
       if (hash && hash.startsWith("#data=")) {
         try {
@@ -269,6 +282,7 @@
       document.getElementById("cover-title").textContent = boxData.title;
       document.getElementById("cover-from").textContent = boxData.from;
       document.getElementById("display-title").textContent = boxData.title;
+      document.getElementById("cover-hint").textContent = `内含 ${boxData.cards.length} 张专属盲盒票根 · 点击火漆印开启`;
 
       const root = document.getElementById("tickets-root");
       root.innerHTML = "";
@@ -281,12 +295,13 @@
       }
 
       renderedCards.forEach((card, index) => {
+        const noStr = String(index + 1).padStart(3, "0");
         const el = document.createElement("div");
         el.className = "ticket"; el.id = `ticket-${index}`;
         el.innerHTML = `
           <div class="ticket-head">
             <div class="ticket-meta">
-              <span class="ticket-no">NO. 00${index + 1} · ${boxData.from}</span>
+              <span class="ticket-no">NO. ${noStr} · ${boxData.from}</span>
               <span class="ticket-label">${card.label}</span>
             </div>
             <div class="admit-badge">${t.badge}</div>
@@ -331,7 +346,9 @@
       for (let i = 0; i < total; i++) {
         dots += `<span class="progress-dot ${i === currentIndex ? "active" : (revealedSet.has(i) ? "done" : "")}"></span>`;
       }
-      document.getElementById("progress-bar").innerHTML = `${dots}<span class="progress-text">0${currentIndex + 1} / 0${total}</span>`;
+      const curStr = String(currentIndex + 1).padStart(2, "0");
+      const totStr = String(total).padStart(2, "0");
+      document.getElementById("progress-bar").innerHTML = `${dots}<span class="progress-text">${curStr} / ${totStr}</span>`;
       document.getElementById("prev-btn").disabled = currentIndex === 0;
       const nb = document.getElementById("next-btn");
       nb.disabled = currentIndex === total - 1;
@@ -396,6 +413,7 @@
 
     function generateVoucher(index) {
       const card = renderedCards[index], t = getActiveTheme();
+      const noStr = String(index + 1).padStart(3, "0");
       const c = document.createElement("canvas"), ctx = c.getContext("2d");
       const w = 720, h = 440; c.width = w; c.height = h;
       ctx.fillStyle = t.bg; ctx.fillRect(0, 0, w, h);
@@ -407,7 +425,7 @@
       ctx.strokeStyle = t.border; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
       ctx.beginPath(); ctx.moveTo(px + 28, py + 115); ctx.lineTo(px + pw - 28, py + 115); ctx.stroke(); ctx.setLineDash([]);
 
-      ctx.fillStyle = t.muted; ctx.font = "20px Courier New, monospace"; ctx.fillText(`NO. 00${index + 1} · ${boxData.from}`, px + 36, py + 52);
+      ctx.fillStyle = t.muted; ctx.font = "20px Courier New, monospace"; ctx.fillText(`NO. ${noStr} · ${boxData.from}`, px + 36, py + 52);
       ctx.fillStyle = t.ink; ctx.font = "bold 30px 'PingFang SC', 'Microsoft YaHei', sans-serif"; ctx.fillText(card.label, px + 36, py + 92);
 
       ctx.save(); ctx.translate(px + pw - 115, py + 62); ctx.rotate(-0.05);
@@ -467,8 +485,10 @@
       step();
     }
 
-    loadFromURL();
-    renderTickets();
+    (async () => {
+      await loadFromURL();
+      renderTickets();
+    })();
   </script>
 </body>
 </html>
