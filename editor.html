@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>盲盒票根 · 制作工作台</title>
+  <style>
+    :root {
+      --ui-bg: #141210;
+      --panel-bg: #f6f1e7;
+      --panel-border: #dfd6c7;
+      --panel-ink: #1f1b18;
+      --panel-muted: #6e655c;
+      --ui-accent: #b83b32;
+
+      /* 预览区动态主题变量 */
+      --bg-color: #1f1c19;
+      --bg-glow: #3a332d;
+      --paper-bg: #f6f1e7;
+      --paper-inner: #fffdf9;
+      --ink-color: #1f1b18;
+      --accent-color: #b83b32;
+      --gold: #c8a265;
+      --muted-ink: #6e655c;
+      --border-color: #cfc5b4;
+      --notch-bg: #231f1c;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--ui-bg);
+      color: var(--panel-ink);
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* ================= 卡密验证遮罩层 ================= */
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: radial-gradient(circle at 50% 35%, #2a2521 0%, #110f0d 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-overlay.unlocked { display: none; }
+    .auth-card {
+      width: 100%;
+      max-width: 340px;
+      background: #f6f1e7;
+      color: #1f1b18;
+      border-radius: 14px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .auth-card h2 { font-size: 18px; margin: 0 0 6px; }
+    .auth-card p { font-size: 12px; color: #6e655c; margin: 0 0 18px; }
+    .auth-input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1.5px solid #cfc5b4;
+      border-radius: 8px;
+      font-size: 15px;
+      text-align: center;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      font-family: "Courier New", monospace;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    .auth-input:focus { border-color: #1f1b18; }
+    .auth-btn {
+      width: 100%;
+      padding: 12px;
+      background: #b83b32;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .auth-err {
+      font-size: 11px;
+      color: #b83b32;
+      margin-top: 8px;
+      min-height: 16px;
+    }
+
+    /* ================= 左侧/上方：实时预览区 ================= */
+    .preview-pane {
+      flex: 1.1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 30%, #2a2521 0%, #110f0d 100%);
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preview-badge {
+      position: absolute;
+      top: 16px;
+      left: 20px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.65);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .phone-frame {
+      width: 340px;
+      height: 600px;
+      max-height: 92%;
+      border-radius: 30px;
+      border: 8px solid #2b2724;
+      background-color: var(--bg-color);
+      background-image: radial-gradient(circle at 50% 25%, var(--bg-glow) 0%, var(--bg-color) 100%);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.7);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 26px 18px 22px;
+      position: relative;
+      overflow: hidden;
+      font-family: "Courier New", Courier, "PingFang SC", monospace;
+      transition: background 0.35s ease;
+    }
+
+    .phone-header { text-align: center; color: #f6f1e7; width: 100%; }
+    .phone-tag { font-size: 9px; letter-spacing: 2.5px; color: var(--gold); margin-bottom: 4px; }
+    .phone-title { font-size: 18px; font-weight: 700; margin: 0; }
+    .phone-sub { font-size: 10px; color: rgba(255, 255, 255, 0.6); margin-top: 6px; }
+
+    /* 实时预览单张票根 */
+    .ticket {
+      position: relative;
+      width: 100%;
+      background: var(--paper-bg);
+      color: var(--ink-color);
+      border-radius: 8px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .ticket::before, .ticket::after {
+      content: "";
+      position: absolute;
+      top: 52px;
+      width: 20px;
+      height: 20px;
+      background: var(--notch-bg);
+      border-radius: 50%;
+      z-index: 5;
+    }
+    .ticket::before { left: -10px; }
+    .ticket::after { right: -10px; }
+
+    .ticket-head {
+      padding: 14px 20px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1.5px dashed var(--border-color);
+      height: 62px;
+    }
+    .ticket-meta { display: flex; flex-direction: column; }
+    .ticket-no { font-size: 9px; color: var(--muted-ink); }
+    .ticket-label { font-size: 15px; font-weight: 800; color: var(--ink-color); margin-top: 2px; }
+    .admit-badge {
+      font-size: 9px; font-weight: 700; color: var(--accent-color);
+      border: 1.5px solid var(--accent-color); padding: 2px 6px; border-radius: 3px;
+      transform: rotate(-3deg); white-space: nowrap;
+    }
+
+    .ticket-body { padding: 14px 16px 16px; }
+    .scratch-box {
+      position: relative; width: 100%; height: 130px;
+      border: 1.5px solid var(--ink-color); border-radius: 4px;
+      background: var(--paper-inner);
+      display: flex; align-items: center; justify-content: center;
+      padding: 12px; text-align: center; overflow: hidden;
+    }
+    .prize-text { font-size: 15px; font-weight: 800; line-height: 1.45; color: var(--ink-color); }
+    .prize-note { font-size: 10px; color: var(--muted-ink); margin-top: 6px; }
+
+    .scratch-overlay {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+      transition: opacity 0.3s ease;
+    }
+    .scratch-overlay.hidden { opacity: 0; pointer-events: none; }
+
+    .ticket-foot {
+      margin-top: 10px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 9px; color: var(--muted-ink);
+    }
+    .barcode {
+      height: 13px; width: 88px;
+      background: repeating-linear-gradient(90deg, var(--ink-color) 0px, var(--ink-color) 2px, transparent 2px, transparent 4px, var(--ink-color) 4px, var(--ink-color) 5px, transparent 5px, transparent 8px);
+      opacity: 0.78;
+    }
+
+    .preview-controls { display: flex; align-items: center; gap: 10px; z-index: 10; }
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff; font-size: 11px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+    }
+    .mini-btn.active { background: var(--gold); color: #1f1b18; border-color: var(--gold); font-weight: 700; }
+
+    /* ================= 右侧/下方：编辑配置面板 ================= */
+    .editor-pane {
+      flex: 1;
+      max-width: 520px;
+      background: var(--panel-bg);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      border-left: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .editor-header {
+      padding: 18px 22px 14px;
+      border-bottom: 1px dashed var(--panel-border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .editor-header h1 { font-size: 17px; margin: 0; }
+    .editor-header span { font-size: 11px; color: var(--panel-muted); }
+
+    .editor-scroll { flex: 1; overflow-y: auto; padding: 18px 22px 24px; }
+
+    .section-title {
+      font-size: 12px; font-weight: 800; color: var(--panel-muted);
+      letter-spacing: 1px; margin: 16px 0 8px; text-transform: uppercase;
+    }
+    .section-title:first-child { margin-top: 0; }
+
+    .segment-tabs {
+      display: flex; background: #e6dfd2; border-radius: 8px; padding: 3px; margin-bottom: 12px;
+    }
+    .segment-btn {
+      flex: 1; border: none; background: transparent; padding: 8px; font-size: 12px; font-weight: 700;
+      color: var(--panel-muted); border-radius: 6px; cursor: pointer;
+    }
+    .segment-btn.active { background: #1f1b18; color: #f6f1e7; }
+
+    .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+    .preset-card {
+      border: 2px solid #d5cbb8; border-radius: 8px; padding: 9px 10px; cursor: pointer;
+      display: flex; align-items: center; gap: 10px; background: #fffdf9;
+    }
+    .preset-card.selected { border-color: var(--ui-accent); box-shadow: 0 4px 12px rgba(184, 59, 50, 0.16); }
+    .preset-swatch {
+      width: 32px; height: 32px; border-radius: 6px; flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.12); display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800;
+    }
+    .preset-name { font-size: 12px; font-weight: 800; display: block; }
+    .preset-desc { font-size: 10px; color: var(--panel-muted); }
+
+    .custom-panel { background: #ebe4d5; padding: 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
+    .custom-panel.show { display: block; }
+
+    .color-row { display: flex; gap: 10px; margin: 6px 0 12px; flex-wrap: wrap; }
+    .color-dot {
+      width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, 0.15); cursor: pointer;
+    }
+    .color-dot.selected { border: 2.5px solid var(--ui-accent); transform: scale(1.12); }
+
+    .pill-row { display: flex; gap: 8px; margin: 6px 0 12px; flex-wrap: wrap; }
+    .pill-opt {
+      padding: 6px 12px; font-size: 11px; font-weight: 700; border-radius: 999px;
+      border: 1.5px solid #cfc5b4; background: #fffdf9; cursor: pointer;
+    }
+    .pill-opt.selected { background: #1f1b18; color: #f6f1e7; border-color: #1f1b18; }
+
+    .form-group { margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; color: var(--panel-muted); }
+    .form-group input[type="text"], .form-group textarea {
+      width: 100%; padding: 8px 10px; border: 1.5px solid #cfc5b4; border-radius: 6px;
+      background: #fffdf9; font-family: inherit; font-size: 13px; color: var(--panel-ink); outline: none;
+    }
+    .form-group input:focus, .form-group textarea:focus { border-color: #1f1b18; }
+
+    .card-edit-box {
+      padding: 10px 12px; border: 1px solid #d5cbb8; border-radius: 8px;
+      background: #efe9dc; margin-bottom: 10px; cursor: pointer;
+    }
+    .card-edit-box.editing { border-color: var(--ui-accent); background: #fffaf2; }
+
+    .toggle-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #ebe4d5; padding: 10px 12px; border-radius: 8px; margin: 12px 0; font-size: 12px; font-weight: 700;
+    }
+
+    .editor-footer {
+      padding: 12px 22px 18px;
+      border-top: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn-outline {
+      padding: 12px 16px; border: 1.5px solid #1f1b18; background: transparent; color: #1f1b18;
+      border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .btn-primary {
+      flex: 1; padding: 12px; border: none; background: var(--ui-accent); color: #fff;
+      border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+
+    .toast {
+      position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-80px);
+      background: rgba(20, 18, 16, 0.94); color: #fff; padding: 10px 18px;
+      border-radius: 999px; font-size: 12px; font-weight: 700; z-index: 100; transition: transform 0.3s ease;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 780px) {
+      body { flex-direction: column; }
+      .preview-pane { flex: none; height: 44dvh; padding: 12px; }
+      .preview-badge { display: none; }
+      .phone-frame { width: 100%; max-width: 340px; height: 100%; border-width: 4px; border-radius: 18px; padding: 14px 12px 12px; }
+      .scratch-box { height: 92px; }
+      .editor-pane { flex: 1; max-width: 100%; border-left: none; border-top: 2px solid #2b2724; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toast" id="toast">已复制专属链接！</div>
+
+  <!-- 卡密验证门 -->
+  <div class="auth-overlay" id="auth-overlay">
+    <div class="auth-card">
+      <h2>盲盒票根 · 制作工作台</h2>
+      <p>请输入专属兑换码解锁制作权限</p>
+      <input type="text" class="auth-input" id="auth-code-input" placeholder="例如：DEMO-2026" />
+      <button class="auth-btn" onclick="verifyCode()">立即解锁</button>
+      <div class="auth-err" id="auth-err"></div>
+    </div>
+  </div>
+
+  <!-- 左侧：所见即所得实时预览区 -->
+  <section class="preview-pane">
+    <div class="preview-badge">实时预览 · 所见即所得</div>
+    <div class="phone-frame" id="phone-frame">
+      <div class="phone-header">
+        <div class="phone-tag">EXCLUSIVE TICKET BOX</div>
+        <h2 class="phone-title" id="pv-title">To 亲爱的你</h2>
+        <div class="phone-sub" id="pv-sub">第 1 / 3 张预览</div>
+      </div>
+
+      <div class="ticket">
+        <div class="ticket-head">
+          <div class="ticket-meta">
+            <span class="ticket-no" id="pv-no">NO. 001 · From 你的专属送礼人</span>
+            <span class="ticket-label" id="pv-label">深夜特权券</span>
+          </div>
+          <div class="admit-badge" id="pv-badge">ADMIT ONE</div>
+        </div>
+        <div class="ticket-body">
+          <div class="scratch-box">
+            <div>
+              <div class="prize-text" id="pv-prize">周末带你去吃想很久的日料</div>
+              <div class="prize-note" id="pv-note">凭此券随时找我兑现</div>
+            </div>
+            <div class="scratch-overlay" id="pv-overlay">✦ SCRATCH HERE · 刮开揭晓 ✦</div>
+          </div>
+          <div class="ticket-foot">
+            <div class="barcode"></div>
+            <span>SCRATCH TO REVEAL →</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview-controls">
+        <button class="mini-btn" onclick="prevPreview()">← 上一张</button>
+        <button class="mini-btn active" id="toggle-cover-btn" onclick="toggleCover()">隐藏刮层</button>
+        <button class="mini-btn" onclick="nextPreview()">下一张 →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右侧：样式与内容设计面板 -->
+  <aside class="editor-pane">
+    <div class="editor-header">
+      <h1>盲盒票根 · 设计台</h1>
+      <span>实时同步左侧改动</span>
+    </div>
+
+    <div class="editor-scroll">
+      <div class="section-title">1. 选择外观样式</div>
+      <div class="segment-tabs">
+        <button class="segment-btn active" id="tab-preset" onclick="setMode('preset')">预制主题</button>
+        <button class="segment-btn" id="tab-custom" onclick="setMode('custom')">自定义样式</button>
+      </div>
+
+      <div class="preset-grid" id="preset-grid"></div>
+
+      <div class="custom-panel" id="custom-panel">
+        <div class="form-group">
+          <label>票纸底色（精选低饱和色）</label>
+          <div class="color-row" id="paper-color-row"></div>
+        </div>
+        <div class="form-group">
+          <label>刮层材质</label>
+          <div class="pill-row" id="material-row"></div>
+        </div>
+        <div class="form-group">
+          <label>角标印章文案（最多 10 字）</label>
+          <input type="text" id="input-badge" maxlength="10" oninput="onCustomInput()" />
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label>刮层提示语</label>
+          <input type="text" id="input-hint" maxlength="18" oninput="onCustomInput()" />
+        </div>
+      </div>
+
+      <div class="section-title">2. 基础信息</div>
+      <div class="form-group">
+        <label>封面标题（给谁的）</label>
+        <input type="text" id="input-title" oninput="onMetaInput()" />
+      </div>
+      <div class="form-group">
+        <label>落款（From 谁）</label>
+        <input type="text" id="input-from" oninput="onMetaInput()" />
+      </div>
+      <div class="toggle-row">
+        <span>🎲 开启随机盲盒顺序（洗牌）</span>
+        <input type="checkbox" id="input-random" onchange="onMetaInput()" style="width:18px;height:18px;" />
+      </div>
+
+      <div class="section-title">3. 编辑 3 张票根内容（点击切换预览）</div>
+      <div id="cards-editor-list"></div>
+    </div>
+
+    <div class="editor-footer">
+      <button class="btn-outline" onclick="openViewer()">预览成品</button>
+      <button class="btn-primary" onclick="generateAndCopyLink()">生成并复制分享链接</button>
+    </div>
+  </aside>
+
+  <script>
+    const PRESET_THEMES = {
+      cinema: {
+        name: "复古电影票", desc: "通用 · 经典米白",
+        bg: "#1f1c19", glow: "#3a332d", notch: "#231f1c",
+        paper: "#f6f1e7", inner: "#fffdf9", ink: "#1f1b18", muted: "#6e655c", border: "#cfc5b4",
+        accent: "#b83b32", gold: "#c8a265",
+        material: "silver", badge: "ADMIT ONE", hint: "✦ SCRATCH HERE · 刮开揭晓 ✦",
+        confetti: ["#b83b32", "#d9a05b", "#f6f1e7", "#4f6d7a", "#e8c547"]
+      },
+      black_gold: {
+        name: "胶片黑金夜", desc: "纪念日 · 高级感",
+        bg: "#0e0e0f", glow: "#26231d", notch: "#121213",
+        paper: "#22211e", inner: "#191816", ink: "#f2e7d0", muted: "#a6987e", border: "#524938",
+        accent: "#c9a45c", gold: "#e0be78",
+        material: "gold", badge: "VIP PASS", hint: "✦ 刮开专属黑金礼遇 ✦",
+        confetti: ["#e0be78", "#c9a45c", "#f2e7d0", "#8c723e"]
+      },
+      blush: {
+        name: "微醺粉白信", desc: "恋爱 · 情人节",
+        bg: "#4a3339", glow: "#6e4b54", notch: "#4e353b",
+        paper: "#fcf2f4", inner: "#ffffff", ink: "#4a2e35", muted: "#96747d", border: "#e6cdd4",
+        accent: "#c94c68", gold: "#f2a7b8",
+        material: "holo", badge: "LOVE PASS", hint: "♥ 轻轻刮开这份心动 ♥",
+        confetti: ["#f2a7b8", "#c94c68", "#fff0f3", "#ffd166"]
+      },
+      holiday: {
+        name: "墨绿鎏金", desc: "圣诞 · 跨年限定",
+        bg: "#13261f", glow: "#214034", notch: "#162b23",
+        paper: "#f5f1e6", inner: "#fffdf8", ink: "#193027", muted: "#5c7068", border: "#c7c0ae",
+        accent: "#a8322d", gold: "#d4af5a",
+        material: "gold", badge: "LUCKY GIFT", hint: "★ 刮开你的新年好运 ★",
+        confetti: ["#a8322d", "#d4af5a", "#214034", "#f5f1e6"]
+      }
+    };
+
+    const PAPER_PALETTE = [
+      { paper: "#f6f1e7", inner: "#fffdf9", ink: "#1f1b18", muted: "#6e655c", border: "#cfc5b4" },
+      { paper: "#fcf2f4", inner: "#ffffff", ink: "#4a2e35", muted: "#96747d", border: "#e6cdd4" },
+      { paper: "#edf2f7", inner: "#ffffff", ink: "#1e2f3d", muted: "#6b7e8c", border: "#c9d6e0" },
+      { paper: "#eef3ec", inner: "#ffffff", ink: "#243326", muted: "#6d7d6e", border: "#cad4c7" },
+      { paper: "#e9decb", inner: "#f5eee0", ink: "#2e241b", muted: "#786958", border: "#c9b89f" },
+      { paper: "#22211e", inner: "#191816", ink: "#f2e7d0", muted: "#a6987e", border: "#524938" }
+    ];
+
+    const MATERIALS = [
+      { id: "silver", label: "磨砂银箔" },
+      { id: "gold", label: "香槟金箔" },
+      { id: "holo", label: "镭射彩虹" }
+    ];
+
+    let boxData = {
+      title: "To 亲爱的你",
+      from: "From 你的专属送礼人",
+      isRandom: true,
+      theme: { mode: "preset", presetId: "cinema", custom: { ...PRESET_THEMES.cinema } },
+      cards: [
+        { no: "NO. 001", label: "深夜特权券", prize: "周末带你去吃想很久的日料", note: "凭此券随时找我兑现" },
+        { no: "NO. 002", label: "心动小惊喜", prize: "清空购物车里一件 500 元以内的心愿单", note: "永久有效 · 仅限一次" },
+        { no: "NO. 003", label: "万能许愿券", prize: "免做家务一周 + 专属肩颈按摩 30 分钟", note: "即刻生效" }
+      ]
+    };
+
+    let previewIdx = 0;
+    let showScratchCover = true;
+
+    function getActiveTheme() {
+      return boxData.theme.mode === "preset"
+        ? (PRESET_THEMES[boxData.theme.presetId] || PRESET_THEMES.cinema)
+        : boxData.theme.custom;
+    }
+
+    function updatePreview() {
+      const t = getActiveTheme();
+      const r = document.documentElement.style;
+      r.setProperty("--bg-color", t.bg);
+      r.setProperty("--bg-glow", t.glow);
+      r.setProperty("--notch-bg", t.notch);
+      r.setProperty("--paper-bg", t.paper);
+      r.setProperty("--paper-inner", t.inner);
+      r.setProperty("--ink-color", t.ink);
+      r.setProperty("--muted-ink", t.muted);
+      r.setProperty("--border-color", t.border);
+      r.setProperty("--accent-color", t.accent);
+      r.setProperty("--gold", t.gold);
+
+      const card = boxData.cards[previewIdx];
+      document.getElementById("pv-title").textContent = boxData.title || "To 亲爱的你";
+      document.getElementById("pv-sub").textContent = `第 ${previewIdx + 1} / ${boxData.cards.length} 张预览`;
+      document.getElementById("pv-no").textContent = `NO. 00${previewIdx + 1} · ${boxData.from || ""}`;
+      document.getElementById("pv-label").textContent = card.label;
+      document.getElementById("pv-badge").textContent = t.badge;
+      document.getElementById("pv-prize").textContent = card.prize;
+      document.getElementById("pv-note").textContent = card.note;
+
+      const ov = document.getElementById("pv-overlay");
+      ov.textContent = t.hint;
+      ov.classList.toggle("hidden", !showScratchCover);
+      if (t.material === "gold") {
+        ov.style.background = "linear-gradient(135deg, #e6cb8e, #bfa058, #e2c37c)";
+        ov.style.color = "rgba(70,50,15,0.82)";
+      } else if (t.material === "holo") {
+        ov.style.background = "linear-gradient(135deg, #f5d0e6, #d0e8ff, #e2d4ff, #ffd8c4)";
+        ov.style.color = "rgba(60,40,70,0.75)";
+      } else {
+        ov.style.background = "linear-gradient(135deg, #d6d6d6, #b3b3b3, #cfcfcf)";
+        ov.style.color = "rgba(50,46,42,0.72)";
+      }
+    }
+
+    function setMode(mode) {
+      boxData.theme.mode = mode;
+      document.getElementById("tab-preset").classList.toggle("active", mode === "preset");
+      document.getElementById("tab-custom").classList.toggle("active", mode === "custom");
+      document.getElementById("preset-grid").style.display = mode === "preset" ? "grid" : "none";
+      document.getElementById("custom-panel").classList.toggle("show", mode === "custom");
+      if (mode === "custom") {
+        document.getElementById("input-badge").value = boxData.theme.custom.badge;
+        document.getElementById("input-hint").value = boxData.theme.custom.hint;
+      }
+      updatePreview();
+    }
+
+    function renderPresetGrid() {
+      const grid = document.getElementById("preset-grid");
+      grid.innerHTML = "";
+      Object.entries(PRESET_THEMES).forEach(([id, t]) => {
+        const el = document.createElement("div");
+        el.className = `preset-card ${boxData.theme.presetId === id ? "selected" : ""}`;
+        el.onclick = () => {
+          boxData.theme.presetId = id;
+          boxData.theme.custom = { ...t };
+          renderPresetGrid();
+          renderCustomControls();
+          updatePreview();
+        };
+        el.innerHTML = `
+          <div class="preset-swatch" style="background:${t.paper};color:${t.accent};border-color:${t.border}">Aa</div>
+          <div><span class="preset-name">${t.name}</span><span class="preset-desc">${t.desc}</span></div>
+        `;
+        grid.appendChild(el);
+      });
+    }
+
+    function renderCustomControls() {
+      const cRow = document.getElementById("paper-color-row");
+      cRow.innerHTML = "";
+      PAPER_PALETTE.forEach((p) => {
+        const d = document.createElement("div");
+        d.className = `color-dot ${boxData.theme.custom.paper === p.paper ? "selected" : ""}`;
+        d.style.background = p.paper;
+        d.onclick = () => { Object.assign(boxData.theme.custom, p); renderCustomControls(); updatePreview(); };
+        cRow.appendChild(d);
+      });
+
+      const mRow = document.getElementById("material-row");
+      mRow.innerHTML = "";
+      MATERIALS.forEach((m) => {
+        const p = document.createElement("button");
+        p.type = "button";
+        p.className = `pill-opt ${boxData.theme.custom.material === m.id ? "selected" : ""}`;
+        p.textContent = m.label;
+        p.onclick = () => { boxData.theme.custom.material = m.id; renderCustomControls(); updatePreview(); };
+        mRow.appendChild(p);
+      });
+    }
+
+    function renderCardsEditor() {
+      const list = document.getElementById("cards-editor-list");
+      list.innerHTML = "";
+      boxData.cards.forEach((c, i) => {
+        const box = document.createElement("div");
+        box.className = `card-edit-box ${i === previewIdx ? "editing" : ""}`;
+        box.onclick = () => { if (previewIdx !== i) { previewIdx = i; updatePreview(); renderCardsEditor(); } };
+        box.innerHTML = `
+          <div class="form-group">
+            <label>票根 ${i + 1} · 标题</label>
+            <input type="text" value="${c.label}" oninput="boxData.cards[${i}].label=this.value; previewIdx=${i}; updatePreview();" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>刮开后的礼物内容</label>
+            <textarea rows="2" oninput="boxData.cards[${i}].prize=this.value; previewIdx=${i}; updatePreview();">${c.prize}</textarea>
+          </div>
+        `;
+        list.appendChild(box);
+      });
+    }
+
+    function onCustomInput() {
+      boxData.theme.custom.badge = document.getElementById("input-badge").value.trim() || "ADMIT ONE";
+      boxData.theme.custom.hint = document.getElementById("input-hint").value.trim() || "✦ 刮开揭晓 ✦";
+      updatePreview();
+    }
+
+    function onMetaInput() {
+      boxData.title = document.getElementById("input-title").value;
+      boxData.from = document.getElementById("input-from").value;
+      boxData.isRandom = document.getElementById("input-random").checked;
+      updatePreview();
+    }
+
+    function toggleCover() {
+      showScratchCover = !showScratchCover;
+      const btn = document.getElementById("toggle-cover-btn");
+      btn.textContent = showScratchCover ? "隐藏刮层" : "显示刮层";
+      btn.classList.toggle("active", showScratchCover);
+      updatePreview();
+    }
+
+    function prevPreview() { if (previewIdx > 0) { previewIdx--; updatePreview(); renderCardsEditor(); } }
+    function nextPreview() { if (previewIdx < boxData.cards.length - 1) { previewIdx++; updatePreview(); renderCardsEditor(); } }
+
+    function encodeData(obj) {
+      const bytes = new TextEncoder().encode(JSON.stringify(obj));
+      let bin = "";
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function buildViewUrl() {
+      const url = new URL("view.html", window.location.href);
+      url.hash = "data=" + encodeData(boxData);
+      return url.toString();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg; el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2200);
+    }
+
+    function openViewer() {
+      window.open(buildViewUrl(), "_blank");
+    }
+
+    function generateAndCopyLink() {
+      const url = buildViewUrl();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast("✅ 专属展示链接已复制，发给TA吧！"));
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = url; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); document.body.removeChild(ta);
+        showToast("✅ 专属展示链接已复制，发给TA吧！");
+      }
+    }
+
+    // ================= 卡密验证逻辑（支持哈希防偷窥） =================
+    // 上线前请用 gen_codes.html 生成正式的哈希数组替换这里
+    const VALID_CODE_HASHES = [
+      "7c6838b0a1f36e3b3f0796d38b96a69e4a1c3f8b8e5b3f8d7a9c6e2f1b4a8c3d"
+    ];
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function verifyCode() {
+      const raw = document.getElementById("auth-code-input").value.trim().toUpperCase();
+      const errEl = document.getElementById("auth-err");
+      if (!raw) { errEl.textContent = "请输入兑换码"; return; }
+
+      // 方便本地测试的体验码（正式上线售卖前可删掉这 4 行）
+      if (raw === "DEMO-2026") {
+        unlockSuccess(raw);
+        return;
+      }
+
+      const hash = await sha256(raw);
+      if (VALID_CODE_HASHES.includes(hash)) {
+        unlockSuccess(raw);
+      } else {
+        errEl.textContent = "兑换码无效，请检查是否输入正确";
+      }
+    }
+
+    function unlockSuccess(code) {
+      localStorage.setItem("blindbox_unlocked_code", code);
+      document.getElementById("auth-overlay").classList.add("unlocked");
+    }
+
+    if (localStorage.getItem("blindbox_unlocked_code")) {
+      document.getElementById("auth-overlay").classList.add("unlocked");
+    }
+
+    // 初始化
+    document.getElementById("input-title").value = boxData.title;
+    document.getElementById("input-from").value = boxData.from;
+    document.getElementById("input-random").checked = boxData.isRandom;
+    renderPresetGrid();
+    renderCustomControls();
+    renderCardsEditor();
+    updatePreview();
+  </script>
+</body>
+</html>
